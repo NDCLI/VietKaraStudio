@@ -44,31 +44,39 @@ def desktop_webview():
 
 
 def enable_editable_context_menu(window):
-    """Enable the native WebView2 editing menu on editable fields."""
-    configured = False
+    """Enable the native WebView2 editing menu on editable fields.
+
+    WebView2 applies AreDefaultContextMenusEnabled on the next navigation, so it
+    must be enabled before pywebview's initial load_url() call.
+    """
+    from webview.platforms import edgechromium
 
     def on_menu_requested(sender, args):
         if not args.ContextMenuTarget.IsEditable:
             args.Handled = True
 
-    def on_loaded():
-        from System import Action
+    def configure_core(edge_chrome):
+        if getattr(edge_chrome, "_vietkara_context_menu_enabled", False):
+            return
+        core = getattr(edge_chrome.webview, "CoreWebView2", None)
+        if core is None:
+            return
+        core.ContextMenuRequested += on_menu_requested
+        core.Settings.AreDefaultContextMenusEnabled = True
+        edge_chrome._vietkara_context_menu_handler = on_menu_requested
+        edge_chrome._vietkara_context_menu_enabled = True
+        logging.info("WebView2 editing context menu enabled")
 
-        control = window.native.webview
+    if not getattr(edgechromium.EdgeChrome, "_vietkara_context_menu_patched", False):
+        orig_load_url = edgechromium.EdgeChrome.load_url
 
-        def configure():
-            nonlocal configured
-            if configured:
-                return
-            core = control.CoreWebView2
-            core.ContextMenuRequested += on_menu_requested
-            core.Settings.AreDefaultContextMenusEnabled = True
-            configured = True
-            logging.info("WebView2 editing context menu enabled")
+        def patched_load_url(self, url):
+            if self.pywebview_window is window:
+                configure_core(self)
+            return orig_load_url(self, url)
 
-        control.Invoke(Action(configure))
-
-    window.events.loaded += on_loaded
+        edgechromium.EdgeChrome.load_url = patched_load_url
+        edgechromium.EdgeChrome._vietkara_context_menu_patched = True
 
 
 def main():

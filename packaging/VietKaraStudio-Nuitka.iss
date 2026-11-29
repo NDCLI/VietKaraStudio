@@ -1,4 +1,4 @@
-#define AppVersion "1.1.23"
+#define AppVersion "1.1.24"
 #ifndef SourceDir
   #error SourceDir must be supplied
 #endif
