@@ -217,7 +217,7 @@ async function refreshModels(){
             <li><b>Hạn chế:</b> ${esc(m.con||'')}</li>
             <li><b>Phù hợp:</b> ${esc(m.use||'')}</li>
           </ul>
-          <details class="model-manual"><summary>Đường dẫn trên máy (${m.ready?(m.location==='cache'?'cache hệ thống':'thư mục app'):'chưa tải'})</summary><code>${esc(m.path)}</code></details></details>
+          <details class="model-manual"><summary>Đường dẫn trên máy (${m.ready?(m.location==='cache'?'cache hệ thống':'thư mục app'):'chưa tải'})</summary><code>${esc(m.path)}</code></details>${Array.isArray(m.files)&&m.files.length?`<details class="model-manual"><summary>Link tải file ngoài</summary><ul class="mdx-specs">${m.files.map(f=>`<li><a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a></li>`).join('')}</ul></details>`:''}</details>
         </div>`;
       }).join('')}</div>
     </details>`;
