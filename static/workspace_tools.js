@@ -12,7 +12,8 @@ function initWorkspaceTools(){
     if(state.job||state.manualTiming)return;
     if((state.project.beat||state.project.reference||state.project.words.length)&&!confirm('Tách video và dùng làm nguồn sẽ thay Beat, bản có vocal và các mốc lời hiện tại. Tiếp tục?'))return;
     await saveNow();audio.pause();$('karaokeSeparationStatus').textContent='Đang tách video thành Beat và Vocal…';
-    const job=await api(endpoint('/separate'),{method:'POST',body:{source:'background',apply_to_project:true,device:'auto'}});
+    const inst_model=localStorage.getItem('obs_active_inst_model')||'demucs';
+    const job=await api(endpoint('/separate'),{method:'POST',body:{source:'background',apply_to_project:true,device:'auto',inst_model}});
     const completed=await followJob(job);
     if(!completed?.result?.applied){$('karaokeSeparationStatus').textContent='Chưa áp dụng kết quả tách. Kiểm tra thông báo lỗi hoặc thử lại.';return;}
     if(state.project?.vocals_ready){setAudio('beat',0);$('karaokeSeparationStatus').textContent='Đã nạp Beat và bản có vocal. Bấm loa tại sóng nhạc để nghe từng bản.';toast('Đã tách và nạp nguồn ngay trong Karaoke.');}
@@ -48,8 +49,9 @@ function initWorkspaceTools(){
     if(!file&&!youtube)throw Error('Chọn bài nhạc hoặc dán URL YouTube cần tách.');
     if(file&&youtube)throw Error('Chỉ chọn file hoặc URL YouTube, không dùng cả hai.');
     const backing_model=$('separationBackingModel').value;
-    const body=youtube?{source:'youtube',url:youtube,device:'auto',mode,backing_model}:new FormData();
-    if(file){body.append('file',file);body.append('device','auto');body.append('mode',mode);body.append('backing_model',backing_model);}
+    const inst_model=$('separationInstModel')?.value||'demucs';
+    const body=youtube?{source:'youtube',url:youtube,device:'auto',mode,backing_model,inst_model}:new FormData();
+    if(file){body.append('file',file);body.append('device','auto');body.append('mode',mode);body.append('backing_model',backing_model);body.append('inst_model',inst_model);}
     separationButtons.forEach(button=>button.disabled=true);
     separationInputs.forEach(input=>input.disabled=true);
     $('separationActivity').dataset.state='running';
@@ -157,6 +159,8 @@ const EXTRA_MODEL_META={
   'mdx-inst-hq-3':{roleGroup:'INST',tag:'2 STEMS'},
   'mdx-kim-vocal-2':{roleGroup:'INST',tag:'2 STEMS'},
   'demucs':{roleGroup:'INST',label:'HTDemucs · Tách nhạc chuẩn',tag:'4 STEMS',desc:'Model tách nhạc nền & giọng hát chuẩn của hệ thống',pro:'Ổn định trên mọi thể loại nhạc, giữ nhịp và pha chuẩn để căn lời',con:'Đôi khi còn vương nhẹ tiếng bè vào vocal chính',use:'Tách nhạc nền (beat) và giọng hát (vocal) cân bằng'},
+  'harmochrono-sep-base':{roleGroup:'INST',tag:'ONNX · CPU NHANH'},
+  'harmochrono-sep-pro':{roleGroup:'INST',tag:'ONNX · CPU PRO'},
   'backing-roformer':{roleGroup:'BACKING',label:'Mel-RoFormer Karaoke · Tách bè cao cấp',tag:'GIỮ BÈ CHUẨN',desc:'Tách riêng giọng hát chính và giữ lại giọng bè (backing vocal) chất lượng cao',pro:'Phân tách giọng chính và giọng bè cực kỳ sạch, giữ bè dày và rõ',con:'Nặng hơn, thời gian xử lý lâu hơn trên CPU',use:'Làm karaoke chuyên nghiệp cần giữ giọng bè chuẩn như bản gốc'},
   'mdx-kara-2':{roleGroup:'BACKING',tag:'2 STEMS · GIỮ BÈ'},
   'backing-uvr-lite':{roleGroup:'BACKING',label:'UVR Karaoke Lite · Tách bè nhẹ',tag:'NHANH · NHẸ',desc:'Model tách giọng bè gọn nhẹ cho máy cấu hình vừa',pro:'Tốc độ tách bè nhanh, nhẹ máy, tốn ít bộ nhớ',con:'Độ chi tiết của bè kém hơn Mel-RoFormer một chút ở bài phối phức tạp',use:'Máy không có GPU rời mạnh hoặc cần tách bè nhanh'},

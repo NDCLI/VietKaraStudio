@@ -56,7 +56,29 @@ MDX_MODELS = {
         'use': 'Lấy acapella/giọng hát',
     },
 }
-MODELS = (*WHISPER_MODELS, 'demucs', *BACKING_MODELS, *MDX_MODELS)
+HARMOCHRONO_MODELS = {
+    'harmochrono-sep-base': {
+        'label': 'HarmoChrono Sep Base (48 kHz · Nhanh)',
+        'preset': 'sep_base_48k',
+        'file': 'model_int8.onnx',
+        'config': 'config.json',
+        'desc': 'Tách beat/vocal 48 kHz siêu nhanh trên CPU bằng ONNX',
+        'pro': 'Chạy rất nhanh trên CPU (~16 MB), không cần GPU rời',
+        'con': 'Model streaming nên độ sạch beat có thể kém Demucs/MDX ở bài phối dày',
+        'use': 'Tách beat nhanh trên máy không có GPU hoặc kiểm tra nhanh',
+    },
+    'harmochrono-sep-pro': {
+        'label': 'HarmoChrono Sep Pro (48 kHz · Cân bằng)',
+        'preset': 'sep_pro_48k',
+        'file': 'model_int8.onnx',
+        'config': 'config.json',
+        'desc': 'Tách beat/vocal 48 kHz bản Pro bằng ONNX trên CPU',
+        'pro': 'Chất lượng tách tốt hơn bản Base (~29 MB), vẫn chạy nhanh trên CPU',
+        'con': 'Model streaming, nặng hơn bản Base một chút',
+        'use': 'Tách beat nhanh trên CPU với độ sạch vocal/beat tốt hơn',
+    },
+}
+MODELS = (*WHISPER_MODELS, 'demucs', *BACKING_MODELS, *MDX_MODELS, *HARMOCHRONO_MODELS)
 DEMUCS_FILE = '955717e8-8726e21a.th'
 # Pinned upstream HTDemucs checkpoint, also listed in demucs/remote/files.txt.
 DEMUCS_URL = 'https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/' + DEMUCS_FILE
@@ -228,7 +250,77 @@ def status(root):
             'location': 'app' if ready else 'missing',
             'files': [{'name': fname, 'url': furl}],
         })
+    for identifier, meta in HARMOCHRONO_MODELS.items():
+        preset = meta['preset']
+        hc_folder = Path(root) / 'models' / 'harmochrono' / preset
+        model_file = hc_folder / meta['file']
+        cfg_file = hc_folder / meta['config']
+        ready = model_file.is_file() and model_file.stat().st_size > 1024 * 1024 and cfg_file.is_file()
+        base_url = f'https://huggingface.co/VoVanPhuc/HarmoChrono/resolve/main/{preset}'
+        items.append({
+            'id': identifier,
+            'group': 'HarmoChrono',
+            'label': meta['label'],
+            'desc': meta['desc'],
+            'pro': meta['pro'],
+            'con': meta['con'],
+            'use': meta['use'],
+            'ready': ready,
+            'path': str(model_file if ready else hc_folder),
+            'download_path': str(hc_folder),
+            'location': 'app' if ready else 'missing',
+            'files': [
+                {'name': meta['file'], 'url': f"{base_url}/{meta['file']}"},
+                {'name': meta['config'], 'url': f"{base_url}/{meta['config']}"},
+            ],
+        })
     return items
+
+
+def cached_harmochrono(root, name):
+    meta = HARMOCHRONO_MODELS[name]
+    folder = Path(root) / 'models' / 'harmochrono' / meta['preset']
+    model_file = folder / meta['file']
+    cfg_file = folder / meta['config']
+    if model_file.is_file() and model_file.stat().st_size > 1024 * 1024 and cfg_file.is_file():
+        return model_file
+    return None
+
+
+def download_harmochrono(root, name):
+    meta = HARMOCHRONO_MODELS[name]
+    preset = meta['preset']
+    folder = Path(root) / 'models' / 'harmochrono' / preset
+    folder.mkdir(parents=True, exist_ok=True)
+    existing = cached_harmochrono(root, name)
+    if existing:
+        progress(100, f"Model {meta['label']} đã có sẵn.")
+        return existing
+    base_url = f'https://huggingface.co/VoVanPhuc/HarmoChrono/resolve/main/{preset}'
+    headers = {'User-Agent': 'VietKaraStudio/1.1'}
+    cfg_dest = folder / meta['config']
+    if not cfg_dest.is_file():
+        progress(1, f"Đang tải cấu hình {meta['label']}…")
+        with urllib.request.urlopen(urllib.request.Request(f"{base_url}/{meta['config']}", headers=headers), timeout=30) as resp:
+            cfg_dest.write_bytes(resp.read())
+    dest = folder / meta['file']
+    partial = dest.with_suffix('.onnx.partial')
+    progress(3, f"Đang tải {meta['label']}…")
+    with urllib.request.urlopen(urllib.request.Request(f"{base_url}/{meta['file']}", headers=headers), timeout=60) as resp:
+        total = int(resp.headers.get('Content-Length', 0))
+        received = 0
+        last = -1
+        with partial.open('wb') as stream:
+            while chunk := resp.read(1024 * 512):
+                stream.write(chunk)
+                received += len(chunk)
+                pct = min(98, int(received * 98 / total)) if total else 50
+                if pct != last:
+                    progress(pct, f"Đang tải {meta['label']}: {received / 1048576:.1f} MB")
+                    last = pct
+    os.replace(partial, dest)
+    progress(100, f"Model {meta['label']} đã sẵn sàng.")
+    return dest
 
 
 def download_mdx(root, name):
@@ -275,6 +367,8 @@ def download(root, name, force_download=False):
         progress(100, 'Model tách bè đã sẵn sàng.')
     elif name in MDX_MODELS:
         path = download_mdx(root, name)
+    elif name in HARMOCHRONO_MODELS:
+        path = download_harmochrono(root, name)
     else:
         path = resolve_whisper(root, name)
     print('Sử dụng model: ' + str(path), flush=True)

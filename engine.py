@@ -228,7 +228,10 @@ def model_progress(job, start=5, end=95):
     return update
 
 
-def separate(reference, directory, job, device=None):
+def separate(reference, directory, job, device=None, inst_model=None):
+    if inst_model in ('harmochrono-sep-base', 'harmochrono-sep-pro'):
+        import harmochrono_sep
+        return harmochrono_sep.separate_audio(reference, directory, job, model_id=inst_model, data_root=DATA)
     cached = directory / "vocals.wav"
     if cached.is_file():
         job.record_device("demucs", {"device": "cache", "name": "Vocal đã có"})

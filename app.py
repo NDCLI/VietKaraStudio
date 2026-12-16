@@ -133,6 +133,7 @@ def separate_tool(pid):
     if mode not in ('beat', 'backing') or (from_video and mode != 'beat'):
         raise ValueError('Chọn tách beat không bè hoặc beat có bè.')
     backing_model = backing_vocals.validate_model((payload if from_youtube or from_video else request.form).get('backing_model', backing_vocals.DEFAULT_MODEL))
+    inst_model = str((payload if from_youtube or from_video else request.form).get('inst_model', 'demucs') or 'demucs').strip()
     if apply_project:
         project_archive.create_version(project_path, load(pid), "Trước khi thay media bằng kết quả tách vocal/beat")
     source = media_tools.local_asset(project_path, load(pid).get('background_video', {}).get('source_file')) if from_video else None
@@ -165,7 +166,7 @@ def separate_tool(pid):
                 input_source = incoming
             engine.convert(input_source, folder / 'reference.wav', job)
             device = hardware.select_ai(preference=preference)['demucs']
-            engine.separate(folder / 'reference.wav', folder, job, device)
+            engine.separate(folder / 'reference.wav', folder, job, device, inst_model=inst_model)
             job.check()
             if apply_project:
                 metadata = {slot: {'name': name, **engine.waveform(folder / file_name)} for slot, name, file_name in (

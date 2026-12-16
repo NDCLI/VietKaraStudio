@@ -14,7 +14,7 @@ import sys
 import build_release as legacy
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='1.1.23'
+VERSION='1.1.24'
 BUILD=ROOT/'build-tools/nuitka-1.1.0'
 DIST=BUILD/'desktop_entry.dist'
 STAGE=BUILD/'payload'
@@ -32,7 +32,7 @@ def compile_app():
     external=set()
     for p in SITE.iterdir():
         name=p.name if p.is_dir() else p.stem if p.suffix in ('.py','.pyd') else ''
-        if re.fullmatch(r'[A-Za-z_]\w*',name) and name not in modules and name!='tools':external.add(name)
+        if re.fullmatch(r'[A-Za-z_]\w*',name) and name not in modules and name not in ('tools','harmochrono'):external.add(name)
     BUILD.mkdir(parents=True,exist_ok=True)
     args=[sys.executable,'-m','nuitka','--mode=standalone','--msvc=latest','--jobs=4','--lto=no',
           # The desktop app and its worker tasks must never own an attachable
@@ -45,6 +45,7 @@ def compile_app():
           '--product-version='+VERSION,'--file-version='+VERSION+'.0',
           '--report='+str(BUILD/'compilation-report.xml')]
     args += ['--include-module='+name for name in modules+['tools.pick_export_folder']]
+    args += ['--include-package=harmochrono']
     args += ['--nofollow-import-to='+name for name in sorted(external)]
     args += [str(ROOT/'desktop_entry.py')]
     (BUILD/'build-command.json').write_text(json.dumps(args,indent=2),encoding='utf-8')
